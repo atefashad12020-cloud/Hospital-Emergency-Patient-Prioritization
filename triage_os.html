@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Triage OS — Emergency Priority System</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg:        #090d13;
+    --panel:     #0f151e;
+    --panel-2:   #131b26;
+    --border:    #202b39;
+    --text:      #e7ecf3;
+    --muted:     #8695a8;
+    --teal:      #43e0c8;
+    --teal-dim:  #1f5c53;
+    --amber:     #f2b84b;
+    --orange:    #f2884b;
+    --red:       #ef4a4a;
+    --green:     #4ade80;
+    --mono: 'Space Mono', 'Courier New', monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{ margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); -webkit-font-smoothing:antialiased; }
+  button{ font-family:inherit; }
+  [hidden]{ display:none !important; }
+
+  /* ============== AUTH VIEW ============== */
+  .stage{ min-height:100vh; display:grid; grid-template-columns: 1.05fr 1fr; }
+  @media (max-width: 880px){ .stage{ grid-template-columns: 1fr; } .pulse-panel{ min-height:220px; } }
+
+  .pulse-panel{
+    position:relative; background: radial-gradient(120% 100% at 0% 0%, #0d1420 0%, #070a0f 70%);
+    border-right:1px solid var(--border); padding:48px 44px; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;
+  }
+  .pulse-panel::before{
+    content:""; position:absolute; inset:0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size:34px 34px; opacity:.18; mask-image: radial-gradient(circle at 30% 20%, black, transparent 75%);
+  }
+  .brand-eyebrow{ font-family:var(--mono); font-size:12px; letter-spacing:.22em; color:var(--teal); text-transform:uppercase; }
+  .brand h1{ font-family:var(--mono); font-weight:700; font-size:clamp(26px,3.2vw,38px); line-height:1.15; margin:14px 0 12px; max-width:11ch; }
+  .brand-sub{ color:var(--muted); font-size:14.5px; line-height:1.6; max-width:36ch; margin:0; }
+  .brand{ position:relative; z-index:1; }
+  .ecg{ position:relative; z-index:1; height:110px; margin:32px 0 16px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); overflow:hidden; background:linear-gradient(180deg, rgba(67,224,200,.04), transparent); }
+  .ecg svg{ position:absolute; top:0; left:0; height:100%; width:200%; animation:scroll-ecg 3.2s linear infinite; }
+  .ecg path{ fill:none; stroke:var(--teal); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 6px rgba(67,224,200,.55)); transition:stroke .35s ease; }
+  @keyframes scroll-ecg{ from{transform:translateX(0);} to{transform:translateX(-50%);} }
+  .pulse-panel.state-warn .ecg svg{ animation-duration:1.5s; }
+  .pulse-panel.state-warn .ecg path{ stroke:var(--amber); filter:drop-shadow(0 0 6px rgba(242,184,75,.6)); }
+  .pulse-panel.state-critical .ecg svg{ animation-duration:.55s; }
+  .pulse-panel.state-critical .ecg path{ stroke:var(--red); filter:drop-shadow(0 0 8px rgba(239,74,74,.75)); }
+  .pulse-panel.state-flatline .ecg svg{ animation-play-state:paused; }
+  .pulse-panel.state-flatline .ecg path{ stroke:var(--red); }
+  .pulse-panel.state-success .ecg svg{ animation-duration:2.2s; }
+  .pulse-panel.state-success .ecg path{ stroke:var(--green); filter:drop-shadow(0 0 6px rgba(74,222,128,.6)); }
+  .pulse-readout{ position:relative; z-index:1; display:flex; justify-content:space-between; align-items:baseline; font-family:var(--mono); }
+  #pulseStatus{ font-size:12px; letter-spacing:.18em; color:var(--muted); text-transform:uppercase; }
+  #pulseBpm{ font-size:22px; font-weight:700; color:var(--teal); }
+  .state-warn #pulseBpm{ color:var(--amber); }
+  .state-critical #pulseBpm, .state-flatline #pulseBpm{ color:var(--red); }
+  .state-success #pulseBpm{ color:var(--green); }
+
+  .auth-panel{ padding:48px 44px; display:flex; flex-direction:column; max-width:560px; width:100%; margin:0 auto; }
+  .tabs{ display:flex; gap:2px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:4px; margin-bottom:28px; }
+  .tab{ flex:1; padding:10px 14px; background:transparent; border:none; border-radius:7px; color:var(--muted); font-size:13.5px; font-weight:600; cursor:pointer; transition:background .18s ease,color .18s ease; }
+  .tab.active{ background:var(--panel-2); color:var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+  .tab:not(.active):hover{ color:var(--text); }
+  h2.formTitle{ font-family:var(--mono); font-size:20px; margin:0 0 4px; }
+  .formSub{ color:var(--muted); font-size:13.5px; margin:0 0 26px; }
+  .field{ margin-bottom:16px; }
+  .field label{ display:block; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:7px; font-family:var(--mono); }
+  .field input, .field select{ width:100%; background:var(--panel); border:1px solid var(--border); color:var(--text); font-family:var(--mono); font-size:14.5px; padding:12px 13px; border-radius:8px; outline:none; transition:border-color .15s ease, box-shadow .15s ease; }
+  .field input::placeholder{ color:#4b5666; }
+  .field input:focus, .field select:focus{ border-color:var(--teal); box-shadow:0 0 0 3px rgba(67,224,200,.15); }
+  .field.err input{ border-color:var(--red); box-shadow:0 0 0 3px rgba(239,74,74,.15); }
+  button.primary{ padding:13px 16px; background:var(--teal); color:#04211d; border:none; border-radius:8px; font-family:var(--mono); font-weight:700; font-size:14px; letter-spacing:.03em; cursor:pointer; transition:transform .12s ease, background .15s ease, opacity .15s ease; }
+  button.primary:hover{ background:#5cead6; }
+  button.primary:active{ transform:scale(.98); }
+  button.primary:disabled{ opacity:.4; cursor:not-allowed; }
+  .attempts-row{ display:flex; align-items:center; gap:8px; margin:4px 0 20px; font-family:var(--mono); font-size:12px; color:var(--muted); }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--border); transition:background .2s ease; }
+  .dot.used{ background:var(--red); }
+  .log{ margin-top:auto; padding-top:18px; border-top:1px solid var(--border); font-family:var(--mono); font-size:12px; color:var(--muted); max-height:140px; overflow-y:auto; }
+  .log-line{ padding:3px 0; white-space:pre-wrap; }
+  .log-line.ok{ color:var(--green); } .log-line.bad{ color:var(--red); } .log-line.sys{ color:var(--teal); }
+  .ghost{ background:transparent; border:1px solid var(--border); color:var(--text); font-family:var(--mono); font-size:13px; padding:10px 16px; border-radius:8px; cursor:pointer; }
+  .ghost:hover{ border-color:var(--teal); color:var(--teal); }
+  .badge{ font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; padding:5px 10px; border-radius:999px; border:1px solid var(--teal-dim); color:var(--teal); display:inline-block; }
+  .blocked .badge{ border-color:#5c1f1f; color:var(--red); }
+  .dashboard, .blocked{ display:flex; flex-direction:column; align-items:flex-start; gap:14px; }
+  .dashboard h2, .blocked h2{ font-family:var(--mono); margin:0; font-size:22px; }
+  .dashboard p, .blocked p{ color:var(--muted); font-size:14px; line-height:1.6; margin:0; max-width:40ch; }
+
+  /* ============== APP VIEW ============== */
+  #appView{ min-height:100vh; display:flex; flex-direction:column; }
+  .appbar{ display:flex; align-items:center; justify-content:space-between; padding:16px 28px; border-bottom:1px solid var(--border); background:var(--panel); }
+  .appbar-left{ display:flex; align-items:baseline; gap:12px; }
+  .appbar-left h1{ font-family:var(--mono); font-size:16px; margin:0; }
+  .appbar-left .brand-eyebrow{ font-size:10.5px; }
+  .appbar-right{ display:flex; align-items:center; gap:18px; }
+  .mini-pulse{ display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11px; color:var(--muted); }
+  .mini-dot{ width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green); animation:blink 1.8s ease-in-out infinite; }
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+  .who{ font-size:13px; color:var(--muted); }
+  .who strong{ color:var(--text); }
+
+  .appbody{ flex:1; display:grid; grid-template-columns:230px 1fr; min-height:0; }
+  @media (max-width: 820px){ .appbody{ grid-template-columns:1fr; } .sidenav{ flex-direction:row; overflow-x:auto; } }
+  .sidenav{ border-right:1px solid var(--border); background:var(--panel); padding:18px 12px; display:flex; flex-direction:column; gap:4px; }
+  .navitem{ text-align:left; background:transparent; border:none; color:var(--muted); padding:10px 12px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s ease,color .15s ease; }
+  .navitem:hover{ background:var(--panel-2); color:var(--text); }
+  .navitem.active{ background:var(--panel-2); color:var(--teal); box-shadow: inset 0 0 0 1px var(--border); }
+  .navitem.highlight{ color:var(--amber); }
+  .navitem.highlight.active{ color:var(--amber); }
+  .navcount{ margin-left:6px; color:var(--muted); font-family:var(--mono); font-size:11px; }
+
+  .panelArea{ padding:30px 34px; overflow-y:auto; }
+  .panel h2{ font-family:var(--mono); font-size:19px; margin:0 0 4px; }
+  .panel .sub{ color:var(--muted); font-size:13.5px; margin:0 0 22px; }
+
+  .banner{ font-family:var(--mono); font-size:13px; padding:10px 14px; border-radius:8px; margin-bottom:18px; border:1px solid var(--border); }
+  .banner.ok{ color:var(--green); border-color:#154d33; background:rgba(74,222,128,.06); }
+  .banner.bad{ color:var(--red); border-color:#5c1f1f; background:rgba(239,74,74,.06); }
+  .banner.info{ color:var(--teal); border-color:var(--teal-dim); background:rgba(67,224,200,.06); }
+
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .grid3{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  @media (max-width:700px){ .grid2,.grid3{ grid-template-columns:1fr; } }
+
+  .lvl-card{ border:1px solid var(--border); background:var(--panel); border-radius:10px; padding:12px 14px; cursor:pointer; }
+  .lvl-card input{ display:none; }
+  .lvl-card .lvl-name{ font-family:var(--mono); font-weight:700; font-size:13.5px; }
+  .lvl-card .lvl-desc{ color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .lvl-card.sel-1{ box-shadow:0 0 0 2px var(--red); }
+  .lvl-card.sel-2{ box-shadow:0 0 0 2px var(--orange); }
+  .lvl-card.sel-3{ box-shadow:0 0 0 2px var(--amber); }
+  .lvl-card.sel-4{ box-shadow:0 0 0 2px var(--teal); }
+  .lvl-card.sel-5{ box-shadow:0 0 0 2px var(--muted); }
+
+  table{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  th{ text-align:left; font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--border); }
+  td{ padding:10px; border-bottom:1px solid var(--border); }
+  tr:hover td{ background:rgba(255,255,255,.02); }
+
+  .lvl-pill{ display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:12px; padding:3px 9px; border-radius:999px; }
+  .lvl-pill.l1{ color:var(--red); background:rgba(239,74,74,.1); }
+  .lvl-pill.l2{ color:var(--orange); background:rgba(242,136,75,.1); }
+  .lvl-pill.l3{ color:var(--amber); background:rgba(242,184,75,.1); }
+  .lvl-pill.l4{ color:var(--teal); background:rgba(67,224,200,.1); }
+  .lvl-pill.l5{ color:var(--muted); background:rgba(134,149,168,.1); }
+
+  .empty{ color:var(--muted); font-size:13.5px; border:1px dashed var(--border); border-radius:10px; padding:26px; text-align:center; }
+
+  .stat-cards{ display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-bottom:22px; }
+  @media (max-width:900px){ .stat-cards{ grid-template-columns:repeat(3,1fr); } }
+  .stat-card{ border:1px solid var(--border); background:var(--panel); border-radius:10px; padding:14px; }
+  .stat-card .n{ font-family:var(--mono); font-size:22px; font-weight:700; }
+  .stat-card .l{ color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin-top:2px; }
+
+  .queue-line{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--panel); }
+  .queue-line .rank{ font-family:var(--mono); color:var(--muted); font-size:12px; width:20px; }
+  .queue-line .name{ font-weight:600; flex:1; }
+  .queue-line .meta{ color:var(--muted); font-size:12px; font-family:var(--mono); }
+
+  /* visualizer */
+  .viz-shell{ border:1px solid var(--border); border-radius:12px; background:var(--panel); padding:20px; }
+  .viz-step-label{ font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:14px; }
+  .viz-compare{ display:grid; grid-template-columns:1fr auto 1fr; gap:14px; align-items:stretch; margin:16px 0; }
+  .viz-card{ border:1px solid var(--border); border-radius:10px; padding:14px; background:var(--panel-2); }
+  .viz-card.winner{ box-shadow:0 0 0 2px var(--teal); }
+  .viz-card .tag{ font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:8px; }
+  .viz-card .nm{ font-weight:700; font-size:15px; margin-bottom:6px; }
+  .viz-vs{ display:flex; align-items:center; justify-content:center; font-family:var(--mono); color:var(--muted); font-size:12px; }
+  .viz-decision{ font-family:var(--mono); font-size:13px; padding:12px 14px; border-radius:8px; background:rgba(67,224,200,.06); border:1px solid var(--teal-dim); color:var(--text); margin-top:6px; line-height:1.6; }
+  .viz-order{ margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
+  .viz-order .item{ font-family:var(--mono); font-size:12.5px; color:var(--muted); padding:3px 0; }
+  .viz-order .item b{ color:var(--text); }
+  .viz-controls{ display:flex; gap:10px; margin-top:18px; }
+</style>
+</head>
+<body>
+
+<!-- ============== AUTH VIEW ============== -->
+<div class="stage" id="authView">
+  <aside class="pulse-panel state-calm" id="pulsePanel">
+    <div class="brand">
+      <span class="brand-eyebrow">Triage OS · Admin Access</span>
+      <h1>Emergency Access Terminal</h1>
+      <p class="brand-sub">Verify administrator credentials to unlock the ward dashboard and the greedy-priority queue.</p>
+    </div>
+    <div class="ecg" id="ecg">
+      <svg viewBox="0 0 600 120" preserveAspectRatio="none">
+        <path d="M0,60 L60,60 L80,60 L92,20 L104,100 L116,60 L140,60 L600,60 L660,60 L680,20 L692,100 L704,60 L716,60 L1200,60" />
+      </svg>
+    </div>
+    <div class="pulse-readout"><span id="pulseStatus">STANDBY — AWAITING CREDENTIALS</span><span id="pulseBpm">72 BPM</span></div>
+  </aside>
+
+  <main class="auth-panel">
+    <div id="authFlow">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="login" type="button">Log in</button>
+        <button class="tab" data-tab="create" type="button">Create account</button>
+      </div>
+
+      <form id="loginForm">
+        <h2 class="formTitle">Administrator login</h2>
+        <p class="formSub">Enter the credentials created for this terminal.</p>
+        <div class="field" id="loginUserField"><label for="loginUser">Username</label><input id="loginUser" type="text" autocomplete="off" placeholder="e.g. dr_rahman" /></div>
+        <div class="field" id="loginPassField"><label for="loginPass">Password</label><input id="loginPass" type="password" autocomplete="off" placeholder="••••••••" /></div>
+        <div class="attempts-row"><span>Failed attempts</span><span class="dot" id="dot1"></span><span class="dot" id="dot2"></span><span class="dot" id="dot3"></span><span id="attemptsLabel">0 / 3</span></div>
+        <button class="primary" type="submit" id="loginBtn">Enter ward →</button>
+      </form>
+
+      <form id="createForm" hidden>
+        <h2 class="formTitle">Create admin account</h2>
+        <p class="formSub">Username and password may not contain spaces.</p>
+        <div class="field" id="cUserField"><label for="cUser">Username</label><input id="cUser" type="text" autocomplete="off" placeholder="e.g. dr_rahman" /></div>
+        <div class="field" id="cPassField"><label for="cPass">Password</label><input id="cPass" type="password" autocomplete="off" placeholder="••••••••" /></div>
+        <div class="field" id="cConfirmField"><label for="cConfirm">Confirm password</label><input id="cConfirm" type="password" autocomplete="off" placeholder="••••••••" /></div>
+        <button class="primary" type="submit">Save credentials</button>
+      </form>
+    </div>
+
+    <div class="blocked" id="blocked" hidden>
+      <span class="badge">Access blocked</span>
+      <h2>Terminal locked</h2>
+      <p>Three failed login attempts were detected. In the original program the process exits here; this terminal is disabled until it's reset.</p>
+      <button class="ghost" id="resetBtn">Reset terminal</button>
+    </div>
+
+    <div class="log" id="log"></div>
+  </main>
+</div>
+
+<!-- ============== APP VIEW ============== -->
+<div id="appView" hidden>
+  <header class="appbar">
+    <div class="appbar-left">
+      <span class="brand-eyebrow">Triage OS</span>
+      <h1>Emergency Department — Main Dashboard</h1>
+    </div>
+    <div class="appbar-right">
+      <div class="mini-pulse"><span class="mini-dot"></span><span>LIVE</span></div>
+      <span class="who">Logged in as <strong id="whoUser">—</strong></span>
+      <button class="ghost" id="appLogoutBtn">Log out</button>
+    </div>
+  </header>
+
+  <div class="appbody">
+    <nav class="sidenav" id="sidenav">
+      <button class="navitem active" data-view="add">Add patient</button>
+      <button class="navitem" data-view="list">Waiting list <span class="navcount" id="navCountList"></span></button>
+      <button class="navitem" data-view="priority">Treatment priority</button>
+      <button class="navitem highlight" data-view="visualize">Visualize greedy</button>
+      <button class="navitem" data-view="treat">Treat next patient</button>
+      <button class="navitem" data-view="search">Search patient</button>
+      <button class="navitem" data-view="stats">Dashboard</button>
+      <button class="navitem" data-view="report">Daily report</button>
+    </nav>
+
+    <main class="panelArea">
+
+      <!-- ADD PATIENT -->
+      <section class="panel" id="view-add">
+        <h2>Add new patient</h2>
+        <p class="sub">Register a patient into the waiting queue.</p>
+        <div class="banner" id="banner-add" hidden></div>
+        <form id="addForm">
+          <div class="grid2">
+            <div class="field" id="pNameField"><label>Patient name</label><input id="pName" type="text" placeholder="e.g. Farhana Akter" /></div>
+            <div class="field" id="pAgeField"><label>Age</label><input id="pAge" type="number" min="1" max="120" placeholder="1–120" /></div>
+          </div>
+          <div class="field" id="pCondField">
+            <label>Medical condition</label>
+            <select id="pCond">
+              <option value="1">Chest Pain</option>
+              <option value="2">Severe Bleeding</option>
+              <option value="3">Breathing Difficulty</option>
+              <option value="4">Head Injury</option>
+              <option value="5">Fracture</option>
+              <option value="6">Burn</option>
+              <option value="7">Abdominal Pain</option>
+              <option value="8">High Fever</option>
+              <option value="9">Poisoning</option>
+              <option value="10">Other Emergency</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Emergency level</label>
+            <div class="grid3" id="levelPicker">
+              <label class="lvl-card" data-lvl="1"><input type="radio" name="lvl" value="1"><div class="lvl-name">1 · Critical</div><div class="lvl-desc">Life threatening</div></label>
+              <label class="lvl-card" data-lvl="2"><input type="radio" name="lvl" value="2"><div class="lvl-name">2 · Serious</div><div class="lvl-desc">Urgent care needed</div></label>
+              <label class="lvl-card" data-lvl="3"><input type="radio" name="lvl" value="3"><div class="lvl-name">3 · Moderate</div><div class="lvl-desc">Can briefly wait</div></label>
+              <label class="lvl-card" data-lvl="4"><input type="radio" name="lvl" value="4"><div class="lvl-name">4 · Minor</div><div class="lvl-desc">Stable, low risk</div></label>
+              <label class="lvl-card" data-lvl="5"><input type="radio" name="lvl" value="5"><div class="lvl-name">5 · Non-Urgent</div><div class="lvl-desc">Routine matter</div></label>
+            </div>
+          </div>
+
+          <div class="field" id="pTimeField" style="max-width:220px;"><label>Arrival time</label><input id="pTime" type="time" /></div>
+          <button class="primary" type="submit">Add to waiting list</button>
+        </form>
+      </section>
+
+      <!-- WAITING LIST -->
+      <section class="panel" id="view-list" hidden>
+        <h2>Current emergency waiting list</h2>
+        <p class="sub">Every patient currently registered, in the order they were added.</p>
+        <div id="listBody"></div>
+      </section>
+
+      <!-- TREATMENT PRIORITY -->
+      <section class="panel" id="view-priority" hidden>
+        <h2>Final treatment priority</h2>
+        <p class="sub">Computed with the greedy rule: lower emergency level first, earlier arrival breaks ties.</p>
+        <div id="priorityBody"></div>
+      </section>
+
+      <!-- VISUALIZE GREEDY -->
+      <section class="panel" id="view-visualize" hidden>
+        <h2>Visualize greedy algorithm</h2>
+        <p class="sub">Step through exactly how the algorithm picks each patient, one comparison at a time.</p>
+        <div id="vizBody"></div>
+      </section>
+
+      <!-- TREAT NEXT -->
+      <section class="panel" id="view-treat" hidden>
+        <h2>Treat next patient</h2>
+        <p class="sub">Selects the current highest-priority patient and removes them from the queue.</p>
+        <div class="banner" id="banner-treat" hidden></div>
+        <div id="treatBody"></div>
+      </section>
+
+      <!-- SEARCH -->
+      <section class="panel" id="view-search" hidden>
+        <h2>Search patient</h2>
+        <p class="sub">Look up a patient currently in the waiting list by name.</p>
+        <form id="searchForm" class="field" style="max-width:360px;">
+          <label>Patient name</label>
+          <input id="searchName" type="text" placeholder="e.g. Farhana Akter" />
+          <button class="primary" type="submit" style="margin-top:14px;">Search</button>
+        </form>
+        <div id="searchBody" style="margin-top:18px;"></div>
+      </section>
+
+      <!-- DASHBOARD STATS -->
+      <section class="panel" id="view-stats" hidden>
+        <h2>Emergency department dashboard</h2>
+        <p class="sub">Live counts across the waiting list.</p>
+        <div id="statsBody"></div>
+      </section>
+
+      <!-- DAILY REPORT -->
+      <section class="panel" id="view-report" hidden>
+        <h2>Daily treatment report</h2>
+        <p class="sub">Summary of every patient treated this session.</p>
+        <div id="reportBody"></div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+  /* ===================== DATA (mirrors the C structs) ===================== */
+  const conditionNames = {1:"Chest Pain",2:"Severe Bleeding",3:"Breathing Difficulty",4:"Head Injury",5:"Fracture",6:"Burn",7:"Abdominal Pain",8:"High Fever",9:"Poisoning",10:"Other Emergency"};
+  const levelNames = {1:"Critical",2:"Serious",3:"Moderate",4:"Minor",5:"Non-Urgent"};
+  const levelPillClass = {1:"l1",2:"l2",3:"l3",4:"l4",5:"l5"};
+
+  let account = null;
+  let attempts = 0;
+  const MAX_ATTEMPTS = 3;
+
+  let patients = [];          // { name, age, condition, level, time }  time = HHMM int
+  let treatedLog = [];        // array of emergency levels treated
+
+  /* ===================== AUTH VIEW WIRING ===================== */
+  const pulsePanel = document.getElementById('pulsePanel');
+  const pulseStatus = document.getElementById('pulseStatus');
+  const pulseBpm = document.getElementById('pulseBpm');
+  const logEl = document.getElementById('log');
+  const tabs = document.getElementById('tabs');
+  const loginForm = document.getElementById('loginForm');
+  const createForm = document.getElementById('createForm');
+  const authFlow = document.getElementById('authFlow');
+  const blockedView = document.getElementById('blocked');
+  const dots = [document.getElementById('dot1'), document.getElementById('dot2'), document.getElementById('dot3')];
+  const attemptsLabel = document.getElementById('attemptsLabel');
+  const authView = document.getElementById('authView');
+  const appView = document.getElementById('appView');
+
+  function log(msg, cls){ const l=document.createElement('div'); l.className='log-line'+(cls?' '+cls:''); l.textContent=msg; logEl.appendChild(l); logEl.scrollTop=logEl.scrollHeight; }
+  function setPulse(state, statusText, bpmText){ pulsePanel.className='pulse-panel state-'+state; pulseStatus.textContent=statusText; pulseBpm.textContent=bpmText; }
+  function clearFieldErrors(form){ form.querySelectorAll('.field').forEach(f=>f.classList.remove('err')); }
+
+  tabs.addEventListener('click',(e)=>{
+    const btn=e.target.closest('.tab'); if(!btn) return;
+    tabs.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active');
+    if(btn.dataset.tab==='login'){ loginForm.hidden=false; createForm.hidden=true; } else { createForm.hidden=false; loginForm.hidden=true; }
+  });
+
+  createForm.addEventListener('submit',(e)=>{
+    e.preventDefault(); clearFieldErrors(createForm);
+    const user=document.getElementById('cUser').value, pass=document.getElementById('cPass').value, confirm=document.getElementById('cConfirm').value;
+    const bad = s => /\s/.test(s) || s.length===0;
+    if(bad(user)){ document.getElementById('cUserField').classList.add('err'); log('[ERROR] Username cannot be empty or contain spaces.','bad'); return; }
+    if(bad(pass)){ document.getElementById('cPassField').classList.add('err'); log('[ERROR] Password cannot be empty or contain spaces.','bad'); return; }
+    if(pass!==confirm){ document.getElementById('cConfirmField').classList.add('err'); log('[ERROR] Passwords do not match.','bad'); return; }
+    account={username:user,password:pass};
+    log('[SUCCESS] Admin account saved successfully.','ok');
+    setPulse('calm','ACCOUNT CREATED — READY TO LOG IN','72 BPM');
+    createForm.reset();
+    document.querySelector('.tab[data-tab="login"]').click();
+  });
+
+  loginForm.addEventListener('submit',(e)=>{
+    e.preventDefault(); clearFieldErrors(loginForm);
+    const user=document.getElementById('loginUser').value, pass=document.getElementById('loginPass').value;
+    if(!account){ log('[ERROR] No admin account found. Create one first.','bad'); setPulse('warn','NO ACCOUNT ON FILE','96 BPM'); return; }
+    if(user===account.username && pass===account.password){
+      log('[SUCCESS] Login successful! Welcome, Administrator.','ok');
+      setPulse('success','ACCESS GRANTED','68 BPM');
+      enterApp(user);
+      return;
+    }
+    attempts++;
+    document.getElementById('loginUserField').classList.add('err');
+    document.getElementById('loginPassField').classList.add('err');
+    dots.forEach((d,i)=>d.classList.toggle('used', i<attempts));
+    attemptsLabel.textContent=attempts+' / '+MAX_ATTEMPTS;
+    log('[ERROR] Incorrect username or password. Failed Attempts: '+attempts+' / '+MAX_ATTEMPTS,'bad');
+    if(attempts>=MAX_ATTEMPTS){
+      setPulse('flatline','ACCESS BLOCKED — TERMINAL LOCKED','0 BPM');
+      log('[SYSTEM] Three failed login attempts detected. Terminal locked.','sys');
+      authFlow.hidden=true; blockedView.hidden=false;
+    } else {
+      setPulse('critical','LOGIN FAILED — VERIFY CREDENTIALS',(110+attempts*14)+' BPM');
+    }
+    loginForm.reset();
+  });
+
+  document.getElementById('resetBtn').addEventListener('click',()=>{
+    attempts=0; dots.forEach(d=>d.classList.remove('used')); attemptsLabel.textContent='0 / 3';
+    blockedView.hidden=true; authFlow.hidden=false;
+    setPulse('calm','STANDBY — AWAITING CREDENTIALS','72 BPM');
+    log('[SYSTEM] Terminal reset.','sys');
+  });
+
+  document.getElementById('appLogoutBtn').addEventListener('click',()=>{
+    appView.hidden=true; authView.hidden=false;
+    attempts=0; dots.forEach(d=>d.classList.remove('used')); attemptsLabel.textContent='0 / 3';
+    setPulse('calm','STANDBY — AWAITING CREDENTIALS','72 BPM');
+    log('[SYSTEM] Logged out.','sys');
+  });
+
+  function enterApp(username){
+    authView.hidden=true; appView.hidden=false;
+    document.getElementById('whoUser').textContent=username;
+    switchView('add');
+  }
+
+  log('[SYSTEM] Triage OS ready. Create an admin account to begin.','sys');
+
+  /* ===================== SIDENAV ===================== */
+  const sidenav = document.getElementById('sidenav');
+  const panels = ['add','list','priority','visualize','treat','search','stats','report'];
+  sidenav.addEventListener('click',(e)=>{
+    const btn=e.target.closest('.navitem'); if(!btn) return;
+    switchView(btn.dataset.view);
+  });
+  function switchView(view){
+    sidenav.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active', b.dataset.view===view));
+    panels.forEach(p=>{ document.getElementById('view-'+p).hidden = (p!==view); });
+    if(view==='list') renderWaitingList();
+    if(view==='priority') renderPriority();
+    if(view==='treat') renderTreat();
+    if(view==='stats') renderStats();
+    if(view==='report') renderReport();
+    if(view==='visualize') renderVizIntro();
+    document.getElementById('navCountList').textContent = patients.length ? String(patients.length) : '';
+  }
+
+  /* ===================== HELPERS ===================== */
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function formatTime(hhmm){ const h=Math.floor(hhmm/100), m=hhmm%100; return pad2(h)+':'+pad2(m); }
+  function timeInputToInt(value){ if(!value) return null; const [h,m]=value.split(':').map(Number); return h*100+m; }
+  function isLettersAndSpaces(s){ return /^[A-Za-z][A-Za-z ]*$/.test(s.trim()) && s.trim().length>0; }
+
+  function findNextPatientIndex(list){
+    let best=0;
+    for(let i=1;i<list.length;i++){
+      if(list[i].level < list[best].level) best=i;
+      else if(list[i].level===list[best].level && list[i].time < list[best].time) best=i;
+    }
+    return best;
+  }
+  function computeFullPriorityOrder(list){
+    const temp=list.map(p=>({...p})); const order=[];
+    while(temp.length){ const b=findNextPatientIndex(temp); order.push(temp[b]); temp.splice(b,1); }
+    return order;
+  }
+  function levelPill(level){ return `<span class="lvl-pill ${levelPillClass[level]}">${level} · ${levelNames[level]}</span>`; }
+  function setBanner(id,type,text){ const b=document.getElementById(id); b.hidden=false; b.className='banner '+type; b.textContent=text; }
+  function hideBanner(id){ document.getElementById(id).hidden=true; }
+
+  /* ===================== ADD PATIENT ===================== */
+  const levelPicker=document.getElementById('levelPicker');
+  levelPicker.addEventListener('change',()=>{
+    levelPicker.querySelectorAll('.lvl-card').forEach(c=>{
+      const r=c.querySelector('input'); c.classList.toggle('sel-'+c.dataset.lvl, r.checked);
+    });
+  });
+
+  document.getElementById('addForm').addEventListener('submit',(e)=>{
+    e.preventDefault();
+    ['pNameField','pAgeField','pTimeField'].forEach(id=>document.getElementById(id).classList.remove('err'));
+    hideBanner('banner-add');
+
+    const name=document.getElementById('pName').value;
+    const age=Number(document.getElementById('pAge').value);
+    const cond=Number(document.getElementById('pCond').value);
+    const lvlInput=levelPicker.querySelector('input[name="lvl"]:checked');
+    const timeVal=document.getElementById('pTime').value;
+
+    if(!isLettersAndSpaces(name)){ document.getElementById('pNameField').classList.add('err'); setBanner('banner-add','bad','[ERROR] Invalid name! Use letters and spaces only.'); return; }
+    if(!age || age<1 || age>120){ document.getElementById('pAgeField').classList.add('err'); setBanner('banner-add','bad','[ERROR] Age must be between 1 and 120.'); return; }
+    if(!lvlInput){ setBanner('banner-add','bad','[ERROR] Select an emergency level.'); return; }
+    const time=timeInputToInt(timeVal);
+    if(time===null){ document.getElementById('pTimeField').classList.add('err'); setBanner('banner-add','bad','[ERROR] Enter a valid arrival time.'); return; }
+
+    patients.push({ name:name.trim(), age, condition:cond, level:Number(lvlInput.value), time });
+    setBanner('banner-add','ok','[SUCCESS] Patient added successfully!');
+    e.target.reset();
+    levelPicker.querySelectorAll('.lvl-card').forEach(c=>c.classList.remove('sel-1','sel-2','sel-3','sel-4','sel-5'));
+    document.getElementById('navCountList').textContent = String(patients.length);
+  });
+
+  /* ===================== WAITING LIST ===================== */
+  function renderWaitingList(){
+    const el=document.getElementById('listBody');
+    if(!patients.length){ el.innerHTML='<div class="empty">No patients waiting.</div>'; return; }
+    let rows=patients.map((p,i)=>`<tr><td>${i+1}</td><td>${p.name}</td><td>${p.age}</td><td>${conditionNames[p.condition]}</td><td>${levelPill(p.level)}</td><td>${formatTime(p.time)}</td></tr>`).join('');
+    el.innerHTML=`<table><thead><tr><th>No.</th><th>Patient</th><th>Age</th><th>Condition</th><th>Level</th><th>Arrival</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="sub" style="margin-top:14px;">Total patients waiting: <strong style="color:var(--text)">${patients.length}</strong></p>`;
+  }
+
+  /* ===================== TREATMENT PRIORITY ===================== */
+  function renderPriority(){
+    const el=document.getElementById('priorityBody');
+    if(!patients.length){ el.innerHTML='<div class="empty">No patients are waiting.</div>'; return; }
+    const order=computeFullPriorityOrder(patients);
+    el.innerHTML = order.map((p,i)=>`
+      <div class="queue-line">
+        <span class="rank">${i+1}.</span>
+        <span class="name">${p.name}</span>
+        ${levelPill(p.level)}
+        <span class="meta">${conditionNames[p.condition]} · Arrival ${formatTime(p.time)}</span>
+      </div>`).join('') + `<p class="sub" style="margin-top:14px;">Rule: lower emergency level first; equal levels resolved by earlier arrival.</p>`;
+  }
+
+  /* ===================== TREAT NEXT ===================== */
+  function renderTreat(){
+    hideBanner('banner-treat');
+    const el=document.getElementById('treatBody');
+    if(!patients.length){ el.innerHTML='<div class="empty">No patients are currently waiting.</div>'; return; }
+    const idx=findNextPatientIndex(patients); const p=patients[idx];
+    el.innerHTML=`
+      <div class="viz-shell">
+        <div class="viz-step-label">NEXT PATIENT FOR TREATMENT</div>
+        <div class="nm" style="font-size:18px;font-weight:700;">${p.name}</div>
+        <p class="sub" style="margin:6px 0 14px;">Age ${p.age} · ${conditionNames[p.condition]} · Arrival ${formatTime(p.time)}</p>
+        ${levelPill(p.level)}
+        <div class="viz-controls"><button class="primary" id="confirmTreatBtn">Confirm treatment &amp; remove from queue</button></div>
+      </div>`;
+    document.getElementById('confirmTreatBtn').addEventListener('click',()=>{
+      treatedLog.push(p.level);
+      patients.splice(idx,1);
+      setBanner('banner-treat','ok', `[SUCCESS] ${p.name} treated. Remaining patients: ${patients.length}`);
+      renderTreat();
+      document.getElementById('navCountList').textContent = patients.length ? String(patients.length) : '';
+    });
+  }
+
+  /* ===================== SEARCH ===================== */
+  document.getElementById('searchForm').addEventListener('submit',(e)=>{
+    e.preventDefault();
+    const q=document.getElementById('searchName').value.trim();
+    const el=document.getElementById('searchBody');
+    const found=patients.find(p=>p.name.toLowerCase()===q.toLowerCase());
+    if(!found){ el.innerHTML=`<div class="banner bad">[RESULT] Patient not found.</div>`; return; }
+    el.innerHTML=`<div class="viz-shell">
+      <div class="viz-step-label">PATIENT FOUND</div>
+      <div class="nm" style="font-size:17px;font-weight:700;">${found.name}</div>
+      <p class="sub" style="margin:6px 0 14px;">Age ${found.age} · ${conditionNames[found.condition]} · Arrival ${formatTime(found.time)}</p>
+      ${levelPill(found.level)}
+    </div>`;
+  });
+
+  /* ===================== DASHBOARD STATS ===================== */
+  function renderStats(){
+    const el=document.getElementById('statsBody');
+    const counts={1:0,2:0,3:0,4:0,5:0};
+    patients.forEach(p=>counts[p.level]++);
+    let cards=`<div class="stat-card"><div class="n">${patients.length}</div><div class="l">Total waiting</div></div>`;
+    for(let l=1;l<=5;l++) cards+=`<div class="stat-card"><div class="n">${counts[l]}</div><div class="l">${levelNames[l]}</div></div>`;
+    let top='';
+    if(patients.length){
+      const p=patients[findNextPatientIndex(patients)];
+      top=`<div class="viz-shell"><div class="viz-step-label">CURRENT HIGHEST PRIORITY</div>
+        <div class="nm" style="font-size:17px;font-weight:700;">${p.name}</div>
+        <p class="sub" style="margin:6px 0 14px;">${conditionNames[p.condition]} · Arrival ${formatTime(p.time)}</p>
+        ${levelPill(p.level)}</div>`;
+    } else {
+      top='<div class="empty">No patients waiting.</div>';
+    }
+    el.innerHTML=`<div class="stat-cards">${cards}</div>${top}`;
+  }
+
+  /* ===================== DAILY REPORT ===================== */
+  function renderReport(){
+    const el=document.getElementById('reportBody');
+    if(!treatedLog.length){ el.innerHTML='<div class="empty">No patients treated yet this session.</div>'; return; }
+    const counts={1:0,2:0,3:0,4:0,5:0};
+    treatedLog.forEach(l=>counts[l]++);
+    let cards=`<div class="stat-card"><div class="n">${treatedLog.length}</div><div class="l">Total treated</div></div>`;
+    for(let l=1;l<=5;l++) cards+=`<div class="stat-card"><div class="n">${counts[l]}</div><div class="l">${levelNames[l]}</div></div>`;
+    el.innerHTML=`<div class="stat-cards">${cards}</div>`;
+  }
+
+  /* ===================== VISUALIZE GREEDY (step-through) ===================== */
+  let viz=null; // { remaining, order, step, currentBest, compareIndex, phase }
+
+  function renderVizIntro(){
+    viz=null;
+    const el=document.getElementById('vizBody');
+    if(!patients.length){ el.innerHTML='<div class="empty">No patients are available. Add patients first.</div>'; return; }
+    el.innerHTML=`<div class="viz-shell">
+      <div class="viz-step-label">GREEDY RULE</div>
+      <p class="sub" style="margin:0 0 16px;">1. Lower emergency level = higher priority.<br>2. Same level = earlier arrival first.</p>
+      <div class="viz-controls"><button class="primary" id="vizStartBtn">Start visualization</button></div>
+    </div>`;
+    document.getElementById('vizStartBtn').addEventListener('click',()=>{
+      viz={ remaining: patients.map(p=>({...p})), order:[], step:0, currentBest:0, compareIndex:1, phase:'candidate' };
+      renderVizStep();
+    });
+  }
+
+  function vizPatientCard(p,tag,winner){
+    return `<div class="viz-card ${winner?'winner':''}"><div class="tag">${tag}</div>
+      <div class="nm">${p.name}</div>${levelPill(p.level)}
+      <div class="sub" style="margin:8px 0 0;">Arrival ${formatTime(p.time)}</div></div>`;
+  }
+
+  function renderVizStep(){
+    const el=document.getElementById('vizBody');
+    const total=patients.length;
+
+    if(viz.step>=total){
+      // final result
+      el.innerHTML=`<div class="viz-shell">
+        <div class="viz-step-label">ALGORITHM COMPLETE</div>
+        <h3 style="font-family:var(--mono);margin:0 0 12px;">Final treatment order</h3>
+        <div class="viz-order">${viz.order.map((p,i)=>`<div class="item">${i+1}. <b>${p.name}</b> — ${levelNames[p.level]} · Arrival ${formatTime(p.time)}</div>`).join('')}</div>
+        <div class="viz-controls"><button class="ghost" id="vizRestartBtn">Run again</button></div>
+      </div>`;
+      document.getElementById('vizRestartBtn').addEventListener('click', renderVizIntro);
+      return;
+    }
+
+    const remaining=viz.remaining;
+    const waitingRows = remaining.map((p,i)=>`<tr><td>${i+1}</td><td>${p.name}</td><td>${levelPill(p.level)}</td><td>${conditionNames[p.condition]}</td><td>${formatTime(p.time)}</td></tr>`).join('');
+    const waitingTable = `<table style="margin-bottom:18px;"><thead><tr><th>No.</th><th>Patient</th><th>Level</th><th>Condition</th><th>Arrival</th></tr></thead><tbody>${waitingRows}</tbody></table>`;
+
+    if(viz.phase==='candidate'){
+      const cand=remaining[viz.currentBest];
+      el.innerHTML=`<div class="viz-shell">
+        <div class="viz-step-label">STEP ${viz.step+1} / ${total} — PATIENTS CURRENTLY WAITING</div>
+        ${waitingTable}
+        <div class="viz-step-label">INITIAL CANDIDATE</div>
+        ${vizPatientCard(cand,'Temporarily considering',true)}
+        <p class="sub" style="margin-top:12px;">This is not the final selection yet — every remaining patient must be compared.</p>
+        <div class="viz-controls"><button class="primary" id="vizNextBtn">${remaining.length>1 ? 'Compare next patient' : 'Confirm selection'}</button></div>
+      </div>`;
+      document.getElementById('vizNextBtn').addEventListener('click',()=>{
+        if(remaining.length>1){ viz.phase='comparing'; renderVizStep(); }
+        else { viz.phase='selected'; renderVizStep(); }
+      });
+      return;
+    }
+
+    if(viz.phase==='comparing'){
+      const best=remaining[viz.currentBest], other=remaining[viz.compareIndex];
+      let decision, newBest=false;
+      if(other.level < best.level){ decision=`${other.name} has HIGHER emergency priority (Level ${other.level} &lt; Level ${best.level}). Current best changes.`; newBest=true; }
+      else if(other.level===best.level){
+        if(other.time < best.time){ decision=`Same level — tie-breaker on arrival. ${other.name} arrived earlier (${formatTime(other.time)} vs ${formatTime(best.time)}). Current best changes.`; newBest=true; }
+        else{ decision=`Same level — tie-breaker on arrival. ${best.name} arrived at or before ${other.name}. Current best does not change.`; }
+      } else { decision=`${best.name} has higher emergency priority. Current best does not change.`; }
+
+      el.innerHTML=`<div class="viz-shell">
+        <div class="viz-step-label">STEP ${viz.step+1} / ${total} — COMPARISON ${viz.compareIndex} / ${remaining.length-1}</div>
+        <div class="viz-compare">
+          ${vizPatientCard(best,'Current best',!newBest)}
+          <div class="viz-vs">VS</div>
+          ${vizPatientCard(other,'Being compared',newBest)}
+        </div>
+        <div class="viz-decision">${decision}</div>
+        <div class="viz-controls"><button class="primary" id="vizCompareNextBtn">Next comparison</button></div>
+      </div>`;
+      document.getElementById('vizCompareNextBtn').addEventListener('click',()=>{
+        if(newBest) viz.currentBest=viz.compareIndex;
+        viz.compareIndex++;
+        if(viz.compareIndex<remaining.length){ renderVizStep(); }
+        else { viz.phase='selected'; renderVizStep(); }
+      });
+      return;
+    }
+
+    if(viz.phase==='selected'){
+      const winner=remaining[viz.currentBest];
+      el.innerHTML=`<div class="viz-shell">
+        <div class="viz-step-label">STEP ${viz.step+1} / ${total} — SELECTION COMPLETE</div>
+        ${vizPatientCard(winner,'Selected for treatment',true)}
+        <p class="sub" style="margin-top:12px;">Every remaining patient was compared. This patient has the highest priority.</p>
+        <div class="viz-order">${viz.order.map((p,i)=>`<div class="item">${i+1}. <b>${p.name}</b> — ${levelNames[p.level]}</div>`).join('')}${viz.order.length?'':''}</div>
+        <div class="viz-controls"><button class="primary" id="vizRemoveBtn">Remove from queue &amp; continue</button></div>
+      </div>`;
+      document.getElementById('vizRemoveBtn').addEventListener('click',()=>{
+        viz.order.push(winner);
+        viz.remaining.splice(viz.currentBest,1);
+        viz.step++; viz.currentBest=0; viz.compareIndex=1; viz.phase='candidate';
+        renderVizStep();
+      });
+      return;
+    }
+  }
+</script>
+
+</body>
+</html>
